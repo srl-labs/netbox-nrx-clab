@@ -8,17 +8,17 @@ volumes:
   netbox-scripts-files:
 
 services:
-  # ------- 
+  # -------
   # Netbox
   # -------
   netbox: &netbox
-    image: ghcr.io/netbox-community/netbox:latest
+    image: ghcr.io/netbox-community/netbox:v4.7.7
     depends_on:
     - postgres
     - redis
     - redis-cache
     env_file: netbox.env
-    user: 'unit:root'
+    user: "netbox:root"
     healthcheck:
       start_period: 120s
       timeout: 3s

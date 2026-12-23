@@ -14,9 +14,9 @@ services:
   netbox: &netbox
     image: ghcr.io/netbox-community/netbox:v4.7.7
     depends_on:
-    - postgres
-    - redis
-    - redis-cache
+      - postgres
+      - redis
+      - redis-cache
     env_file: netbox.env
     user: "netbox:root"
     healthcheck:
@@ -25,19 +25,19 @@ services:
       interval: 15s
       test: "curl -f http://localhost:8080/login/ || exit 1"
     volumes:
-    - netbox-media-files:/opt/netbox/netbox/media:z,rw
-    - netbox-reports-files:/opt/netbox/netbox/reports:z,rw
-    - netbox-scripts-files:/opt/netbox/netbox/scripts:z,rw
-  
+      - netbox-media-files:/opt/netbox/netbox/media:z,rw
+      - netbox-reports-files:/opt/netbox/netbox/reports:z,rw
+      - netbox-scripts-files:/opt/netbox/netbox/scripts:z,rw
+
   netbox-worker:
     <<: *netbox
     depends_on:
       netbox:
         condition: service_healthy
     command:
-    - /opt/netbox/venv/bin/python
-    - /opt/netbox/netbox/manage.py
-    - rqworker
+      - /opt/netbox/venv/bin/python
+      - /opt/netbox/netbox/manage.py
+      - rqworker
     healthcheck:
       start_period: 20s
       timeout: 3s
@@ -50,7 +50,7 @@ services:
       netbox:
         condition: service_healthy
     command:
-    - /opt/netbox/housekeeping.sh
+      - /opt/netbox/housekeeping.sh
     healthcheck:
       start_period: 20s
       timeout: 3s
@@ -62,26 +62,26 @@ services:
     image: docker.io/postgres:15-alpine
     env_file: postgres.env
     volumes:
-    - netbox-postgres-data:/var/lib/postgresql/data
-    - ./netbox_seed.sql:/docker-entrypoint-initdb.d/netbox_seed.sql
+      - netbox-postgres-data:/var/lib/postgresql/data
+      - ./netbox_seed.sql:/docker-entrypoint-initdb.d/netbox_seed.sql
 
   # redis
   redis:
     image: docker.io/redis:7-alpine
     command:
-    - sh
-    - -c # this is to evaluate the $REDIS_PASSWORD from the env
-    - redis-server --appendonly yes --requirepass $$REDIS_PASSWORD ## $$ because of docker-compose
+      - sh
+      - -c # this is to evaluate the $REDIS_PASSWORD from the env
+      - redis-server --appendonly yes --requirepass $$REDIS_PASSWORD ## $$ because of docker-compose
     env_file: redis.env
     volumes:
-    - netbox-redis-data:/data
-  
+      - netbox-redis-data:/data
+
   redis-cache:
     image: docker.io/redis:7-alpine
     command:
-    - sh
-    - -c # this is to evaluate the $REDIS_PASSWORD from the env
-    - redis-server --requirepass $$REDIS_PASSWORD ## $$ because of docker-compose
+      - sh
+      - -c # this is to evaluate the $REDIS_PASSWORD from the env
+      - redis-server --requirepass $$REDIS_PASSWORD ## $$ because of docker-compose
     env_file: redis-cache.env
     volumes:
-    - netbox-redis-cache-data:/data
+      - netbox-redis-cache-data:/data

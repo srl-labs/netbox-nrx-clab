@@ -20,10 +20,10 @@ services:
     env_file: netbox.env
     user: "netbox:root"
     healthcheck:
-      start_period: 120s
+      start_period: 90s
       timeout: 3s
       interval: 15s
-      test: "curl -f http://localhost:8080/login/ || exit 1"
+      test: /opt/netbox/health.sh
     volumes:
       - netbox-media-files:/opt/netbox/netbox/media:z,rw
       - netbox-reports-files:/opt/netbox/netbox/reports:z,rw
@@ -43,19 +43,6 @@ services:
       timeout: 3s
       interval: 15s
       test: "ps -aux | grep -v grep | grep -q rqworker || exit 1"
-
-  netbox-housekeeping:
-    <<: *netbox
-    depends_on:
-      netbox:
-        condition: service_healthy
-    command:
-      - /opt/netbox/housekeeping.sh
-    healthcheck:
-      start_period: 20s
-      timeout: 3s
-      interval: 15s
-      test: "ps -aux | grep -v grep | grep -q housekeeping || exit 1"
 
   # postgres
   postgres:

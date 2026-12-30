@@ -9,20 +9,18 @@ This is our sample network we'll be using:
 ![Sample network with global OSPF backbone area](images/sample-network-initial.png)
 
 ## Requirements
-* Ubuntu 22.04.4 LTS (or newer) OS
-* Python 3.x (preferably 3.10) installed
-* Python package `pyenv` installed in the system path
-* Containerlab v0.51 or newer
-* Docker 25.0 or newer and Docker Compose CLI Plugin
+
+- Ubuntu 22.04.4 LTS (or newer) OS
+- Python 3.x (preferably 3.10) installed
+- Python package `pyenv` installed in the system path
+- Containerlab v0.51 or newer
+- Docker 25.0 or newer and Docker Compose CLI Plugin
 
 To install Containerlab, please follow the documented process: [containerlab.dev] (https://containerlab.dev/install/#install-script)
 
 ### Tested Software Versions
-We have tested this lab on the following software versions:
-* Ubuntu 22.04.4 LTS
-* Containerlab v0.51.2
-* Docker Engine (Community) 25.0.3
-* Docker Compose (CLI Plugin) v2.24.5
+
+Checkout [TESTED.toml](./TESTED.toml)
 
 ## Running the Lab
 

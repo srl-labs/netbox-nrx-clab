@@ -20,3 +20,11 @@ Start by documenting your prerequirment versions in [TESTED.toml](TESTED.toml).
 - Validate the docker-compose against: [https://github.com/netbox-community/netbox-docker/blob/release/docker-compose.yml](https://github.com/netbox-community/netbox-docker/blob/release/docker-compose.yml)
 - Execute dump_netbox.sh inside netbox dir
 - Commit with "chore: Upgrade to <Netbox-Version>"
+
+## Upgrading python packages
+
+If installing from `config_mgmt/requirements.txt` fails:
+
+```bash
+uv pip compile config_mgmt/pyproject.toml -o config_mgmt/requirements.txt
+```

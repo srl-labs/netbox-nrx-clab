@@ -1,0 +1,11 @@
+[SRL-LABS]
+system = "Ubuntu 22.04.4 LTS"
+clab = "0.51.2"
+docker =  "25.0.3"
+docker_compose = "2.24.5"
+
+[MaKaNu]
+system = "Arch"
+clab = "0.84.0"
+docker =  "29.10.2"
+docker_compose = "5.8.1"

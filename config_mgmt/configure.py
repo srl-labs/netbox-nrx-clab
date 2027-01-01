@@ -1,9 +1,28 @@
-import json, logging, os, argparse
+import argparse
+import json
+import logging
+import os
+import sys
+from typing import TypedDict
+
+import jinja2
 import pynetbox
-import jinja2, requests
+import requests.auth
 from pysros.management import connect
 
 logger = logging.getLogger("device_configurator")
+
+
+class JsonRpcParams(TypedDict):
+    commands: list[dict[str, object]]
+
+
+class JsonRpcRequest(TypedDict):
+    jsonrpc: str
+    id: int
+    method: str
+    params: JsonRpcParams
+
 
 def main():
     parser = argparse.ArgumentParser(prog="Network Configurator")
@@ -29,7 +48,7 @@ def main():
 
     args = parser.parse_args()
 
-    log_level = logger.DEBUG if args.debug else logging.INFO
+    log_level = logging.DEBUG if args.debug else logging.INFO
 
     logging.basicConfig(
         format="%(asctime)s %(levelname)s %(message)s",
@@ -39,11 +58,11 @@ def main():
     logger.setLevel(log_level)
 
     print_params_summary(args)
-    
+
     # ensure we have NB credentials
     if not args.nb_token or not args.nb_host:
         log_from_global("Missing Netbox token or url.", logging.ERROR)
-        exit()
+        sys.exit()
 
     nb = pynetbox.api(args.nb_host, token=args.nb_token)
 
@@ -66,6 +85,9 @@ def main():
         # Locate and render templates
         log_for_device(d, "Rendering config")
 
+        if not supported_templates:
+            raise RuntimeError("No supported templates found!")
+
         for supp_templ in supported_templates:
             templ_name = f"{d.role.slug.replace('-', '_')}_{supp_templ}.j2"
 
@@ -82,10 +104,12 @@ def main():
 
             # Write rendered configs to file
             config_path = os.path.join(args.config_path, f"{d.name}_{supp_templ}.json")
-            
+
             # check configs dir exists, create if not
             if not os.path.exists(args.config_path):
-                log_from_global(f"Config path doesn't exist, creating: {args.config_path}")
+                log_from_global(
+                    f"Config path doesn't exist, creating: {args.config_path}"
+                )
                 os.makedirs(args.config_path)
 
             with open(config_path, "w") as f_config:
@@ -101,16 +125,16 @@ def main():
         # Deploy to devices
         if d.platform.slug == "sr-linux":
             log_for_device(d, "Deploying SR-Linux configuration")
-            deploy_jsonrpc_config(
+            if not deploy_jsonrpc_config(
                 configs,
                 d,
                 commit=args.commit,
                 username=args.username,
                 password=args.srl_password,
                 prefix=args.dev_host_prefix,
-            )
+            ):
+                return 1
         elif d.platform.slug == "sros":
-            (d, "Deploying SR-OS configuration")
             deploy_sros_config(
                 configs,
                 d,
@@ -134,7 +158,7 @@ def log_from_global(msg, level=logging.INFO):
 
 def print_params_summary(args):
     """Print a configuration summary"""
-    log_from_global(f"### Network Configurator ###")
+    log_from_global("### Network Configurator ###")
     log_from_global(f"Template Path: {args.template_path}")
     log_from_global(f"Config Output Path: {args.config_path}")
     log_from_global(f"Config Only: {args.configs_only}")
@@ -185,24 +209,26 @@ def get_link_peer_devices(nb, interfaces):
     """For generating BGP configs and description, discover the device on the other end of a link"""
     peers = {}
 
-    for _, interface in interfaces.items():
+    for interface in interfaces.values():
         if interface["link_peers"]:
-            peer = [
-                p
-                for p in nb.dcim.devices.filter(
-                    name=interface["link_peers"][0]["device"]["name"]
+            peer = next(
+                iter(
+                    nb.dcim.devices.filter(
+                        name=interface["link_peers"][0]["device"]["name"]
+                    )
                 )
-            ][0]
+            )
             peers[peer["name"]] = {}
             peers[peer["name"]]["primary_ip4"] = peer["primary_ip4"]["address"]
             peers[peer["name"]]["location"] = peer["location"]["name"]
-            ip = [
-                i
-                for i in nb.ipam.ip_addresses.filter(
-                    interface=interface["link_peers"][0]["name"],
-                    device=interface["link_peers"][0]["device"]["name"],
+            ip = next(
+                iter(
+                    nb.ipam.ip_addresses.filter(
+                        interface=interface["link_peers"][0]["name"],
+                        device=interface["link_peers"][0]["device"]["name"],
+                    )
                 )
-            ][0]
+            )
             peers[peer["name"]]["remote_ip"] = ip.address
 
     return peers
@@ -220,7 +246,7 @@ def generate_isis_iso_addr(device):
 def deploy_jsonrpc_config(configs, device, **kwargs):
     """Use the SR Linux JSONRPC interface, deploy configuration"""
 
-    JRPC_REQUEST_BASE = {
+    JRPC_REQUEST_BASE: JsonRpcRequest = {
         "jsonrpc": "2.0",
         "id": 0,
         "method": "set",
@@ -245,52 +271,51 @@ def deploy_jsonrpc_config(configs, device, **kwargs):
     r_data = JRPC_REQUEST_BASE.copy()
 
     # Build payload
-    r_commands = []
+    r_commands: list[dict[str, object]] = []
 
     for config in configs:
         # Delete from the sub-path e.g. /interface
         r_commands.append({"action": "delete", "path": "/" + config["path"]})
         # Update into global path /
-        r_commands.append(
-            {"action": "update", "path": "/", "value": json.loads(config["config"])}
-        )
+        r_commands.append({
+            "action": "update",
+            "path": "/",
+            "value": json.loads(config["config"]),
+        })
 
     # Set the method type and set commands
     r_data["method"] = "diff"
     r_data["params"]["commands"] = r_commands
 
     r = requests.post(r_url, auth=r_auth, json=r_data)
-
-    if r.status_code != 200:
+    r.raise_for_status()
+    response = r.json()
+    if "error" in response:
         log_for_device(
-            device,
-            f"## JSON-RPC (Diff), status code: {r.status_code} - {r.json()['error']}",
-            level=logging.ERROR,
+            device, f"JSON-RPC diff failed: {response['error']}", level=logging.ERROR
         )
         return False
+    result = response["result"]
+    if result:
+        log_for_device(device, f"Diff: \n{result[0]}")
     else:
-        if r.json().get("result"):
-            log_for_device(device, f"Diff: \n{r.json()['result'][0]}")
-        elif r.json().get("error"):
-            log_for_device(device, f"Diff: \n{r.json()['error']}", level=logging.ERROR)
-        else:
-            log_for_device(device, f"No diff, config aligned.")
-            return True
+        log_for_device(device, "No diff, config aligned.")
+        return True
 
     if kwargs["commit"]:
         r_data["method"] = "set"
         r = requests.post(r_url, auth=r_auth, json=r_data)
-
-        if r.status_code != 200:
+        r.raise_for_status()
+        response = r.json()
+        if "error" in response:
             log_for_device(
-                device,
-                f"## JSON-RPC (Diff), status code: {r.status_code} - {r.json()['error']}",
-                level=logging.ERROR,
+                device, f"JSON-RPC set failed: {response['error']}", level=logging.ERROR
             )
             return False
-        else:
-            log_for_device(device, f"Configuration deployed!")
-            return True
+        if "result" not in response:
+            raise ValueError("JSON-RPC set response is missing result")
+        log_for_device(device, "Configuration deployed!")
+    return True
 
 
 def deploy_sros_config(configs, device, **kwargs):
@@ -319,15 +344,15 @@ def deploy_sros_config(configs, device, **kwargs):
     if c_compare != "":
         log_for_device(device, f"Diff: \n{c_compare}")
     else:
-        log_for_device(device, f"No diff, config aligned.")
+        log_for_device(device, "No diff, config aligned.")
         return True  # no diff, already configured.
 
     if kwargs["commit"]:
         c_device.candidate.commit()
-        log_for_device(device, f"Configuration deployed!")
+        log_for_device(device, "Configuration deployed!")
 
     return True
 
 
 if "__main__" in __name__:
-    main()
+    raise SystemExit(main())

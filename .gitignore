@@ -1,0 +1,11 @@
+__pycache__
+
+.vscode/
+
+nrx/
+clab-SYD1/
+
+config_mgmt/configs/
+
+SYD1.clab.yaml
+

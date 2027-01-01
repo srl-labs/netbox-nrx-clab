@@ -40,6 +40,10 @@
           "afi-safi": [
             {
               "afi-safi-name": "evpn",
+              "send-community-type": [
+                "standard",
+                "large"
+              ],
               "admin-state": "enable"
             },
             {
@@ -62,11 +66,7 @@
             {
               "group-name": "superspine",
               "admin-state": "enable",
-              "peer-as": 65000,
-              "send-community": {
-                "standard": true,
-                "large": true
-              }
+              "peer-as": 65000
             }
           ],
           "neighbor": [
